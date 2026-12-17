@@ -1,0 +1,1038 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>SVG Temper ⇄ ing</title>
+<meta name="description" content="Precision local rasterisation of SVG files. Crisp PNG and lean WebP, tempered on-device.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='24,6 24,26 8,16' fill='%23b04e90'/%3E%3C/svg%3E">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data: 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
+<style>
+:root{
+--bg:#0b0f12;--panel:#121a1f;--panel2:#0e1519;--edge:#1e2d34;--ink:#e9f1ef;--dim:#86a09a;--teal:#2dd4bf;--teal-ink:#052e2a;--warn:#e6b95c;--bad:#ef7169;--magenta:#b04e90;
+}
+*{margin:0;padding:0;box-sizing:border-box}
+html{color-scheme:dark}
+::selection{background:var(--teal);color:var(--teal-ink)}
+body{
+background:radial-gradient(1200px 500px at 50% -80px,#12303a 0%,var(--bg) 60%) var(--bg);
+color:var(--ink);font:16px/1.55 ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;
+min-height:100vh;display:flex;flex-direction:column;align-items:center;padding:56px 20px 120px;
+}
+header{text-align:center;margin-bottom:10px;display:flex;flex-direction:column;align-items:center}
+h1{font-size:clamp(30px,5vw,44px);letter-spacing:-.02em;font-weight:650}
+h1 span{color:var(--teal)}
+h1 .mag{color:var(--magenta)}
+.tri{display:inline-block;width:.38em;height:.46em;background:var(--magenta);clip-path:polygon(100% 0,100% 100%,0 50%);margin:0 .14em;transform:translateY(.015em)}
+.tagline{order:2;margin-top:0;margin-bottom:24px;display:flex;flex-direction:column;align-items:center;text-align:center;max-width:720px;font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:16.5px;font-weight:500;letter-spacing:.012em;line-height:1.66;color:color-mix(in srgb,var(--ink) 70%,var(--dim));border:1px solid var(--magenta);border-radius:12px;padding:16px 30px}
+.tagline .mag{color:var(--magenta)}
+.tagline .teal{color:var(--teal)}
+.motif{display:block;order:-1;margin:0 auto 18px;width:min(360px,74vw);height:auto}
+.controls{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin-bottom:8px}
+button{font:inherit;cursor:pointer;border:none;border-radius:999px;transition:transform .06s ease,background .15s ease,color .15s ease,border-color .15s ease}
+button:active{transform:translateY(1px)}
+button:disabled{cursor:not-allowed}
+.pick{background:var(--teal);color:var(--teal-ink);font-weight:700;padding:12px 26px;font-size:16px}
+.pick:hover{background:#4ae0cf}
+.scaleseg{display:flex;background:var(--panel2);border:1px solid var(--edge);border-radius:999px;overflow:hidden}
+.scaleseg button{background:transparent;color:var(--dim);padding:10px 18px;font-size:14px;font-weight:600}
+.scaleseg button.on{background:var(--teal);color:var(--teal-ink);font-weight:700}
+.saveall,.quench{background:transparent;color:var(--teal);border:1px solid var(--teal);padding:11px 22px;font-size:14px;font-weight:600}
+.saveall:hover,.quench:hover{background:rgba(45,212,191,.12)}
+.saveall[hidden],.quench[hidden]{display:none}
+.saveall:disabled{opacity:.5;cursor:wait}
+#bench{display:flex;flex-direction:column;gap:14px;width:min(860px,100%)}
+.card{background:var(--panel);border:1px solid var(--edge);border-radius:16px;padding:16px 18px;display:flex;gap:16px;align-items:flex-start}
+.thumb{width:92px;height:92px;border-radius:10px;background:
+repeating-conic-gradient(#182228 0% 25%,#101820 0% 50%) 0 0/16px 16px;
+border:1px solid var(--edge);object-fit:contain;flex:none}
+.card.dead .thumb{display:flex;align-items:center;justify-content:center;color:var(--bad);font-size:30px}
+.info{flex:1;min-width:0}
+.fname{font-weight:650;font-size:15.5px;word-wrap:break-word}
+.fmeta{color:var(--dim);font-size:13.5px;margin-top:2px;font-variant-numeric:tabular-nums}
+.note{color:var(--dim);font-size:13px;margin-top:5px}
+.note.warn{color:var(--warn)}
+.note.bad{color:var(--bad)}
+.outputs{display:flex;flex-direction:column;gap:8px;flex:none;justify-content:center}
+.out{display:flex;align-items:baseline;gap:8px;background:var(--panel2);border:1px solid var(--edge);border-radius:12px;padding:9px 14px;color:var(--ink);font-size:14px;white-space:nowrap}
+.out:hover{border-color:var(--teal);color:var(--teal)}
+.out b{color:var(--teal);font-weight:700;letter-spacing:.02em}
+.out i{color:var(--dim);font-style:normal;font-size:12.5px;font-variant-numeric:tabular-nums}
+.empty{color:var(--dim);text-align:center;font-size:15px;margin-top:26px;font-style:italic}
+.hint{color:var(--dim);text-align:center;font-size:13px;margin:0 0 18px}
+.hint b{color:var(--teal);font-weight:700}
+.ember{display:flex;justify-content:center;margin:6px 0 14px}
+.ember[hidden]{display:none}
+.ember i{width:15px;height:15px;background:radial-gradient(circle at 40% 70%,color-mix(in srgb,var(--teal),white 65%) 0%,var(--teal) 55%,color-mix(in srgb,var(--teal),#052e2a 60%) 100%);border-radius:0 50% 50% 50%;transform:rotate(-45deg) scaleY(1.4);filter:drop-shadow(0 0 10px color-mix(in srgb,var(--teal),transparent 55%));animation:breathe 1.5s ease-in-out infinite}
+@keyframes breathe{0%,100%{transform:rotate(-45deg) scaleY(1.4) scale(.92);opacity:.7}50%{transform:rotate(-45deg) scaleY(1.4) scale(1.14);opacity:1}}
+footer{margin-top:44px;color:var(--dim);font-size:14px;text-align:center;line-height:1.7}
+footer a{color:var(--teal);text-decoration:none}
+footer a:hover{text-decoration:underline}
+.heart{width:15px;height:15px;fill:var(--magenta);vertical-align:-2px;margin:0 4px}
+footer b{color:var(--teal);font-weight:600}
+footer .credit{color:var(--magenta);font-weight:700}
+input[type=file]{display:none}
+.stable{display:inline-block;order:1;margin-top:14px;margin-bottom:18px}
+.stable img{display:block;width:190px;height:auto;transition:filter .15s ease}
+.stable:hover img{filter:drop-shadow(0 0 8px color-mix(in srgb,var(--teal),transparent 50%))}
+</style>
+</head>
+<body>
+<header>
+<h1><span class="mag">SVG</span> <span>Temper<i class="tri"></i>ing</span></h1>
+<p class="tagline"><span><span class="mag">SVG</span> is an image written as code — text, not pixels.</span><span><span class="teal">Tempering</span> changes exactly that.</span><span>Melded into an arsenal of PNG, WebP, APNG and GIF.</span></p>
+<a class="stable" href="https://fussycat.app/" target="_blank" rel="noopener noreferrer"><img src="temper-fussycat-app.svg" alt="fussycat.app"></a>
+</header>
+<svg class="motif" viewBox="0 0 360 56" aria-hidden="true">
+<defs>
+<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
+<stop offset="0" style="stop-color:color-mix(in srgb,var(--magenta),white 70%)"/>
+<stop offset=".05" style="stop-color:var(--magenta)"/>
+<stop offset=".5" style="stop-color:color-mix(in srgb,var(--magenta),white 30%)"/>
+<stop offset=".95" style="stop-color:var(--magenta)"/>
+<stop offset="1" style="stop-color:color-mix(in srgb,var(--magenta),white 70%)"/>
+</linearGradient>
+<mask id="thin"><rect width="360" height="56" fill="#fff"/><rect x="110" y="20" width="70" height="11" fill="#000"/></mask>
+<clipPath id="half"><rect width="180" height="56"/></clipPath>
+<clipPath id="tip">
+<path d="M0,28 C16,26.6 38,12.8 62,11.5 C120,10.8 190,10.9 240,11.2 C285,11.6 338,24.5 360,28 C338,31.5 285,44.4 240,44.8 C190,45.1 120,45.2 62,44.5 C38,43.2 16,29.4 0,28 Z"/>
+</clipPath>
+<filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
+<feGaussianBlur stdDeviation="2.4" result="soft"/>
+<feMerge>
+<feMergeNode in="soft"/>
+<feMergeNode in="SourceGraphic"/>
+</feMerge>
+</filter>
+</defs>
+<g clip-path="url(#half)" mask="url(#thin)"><text x="180" y="38" text-anchor="middle" font-size="30" letter-spacing="6" fill="url(#fade)" filter="url(#glow)" clip-path="url(#tip)">・一仁了二二二二二二フ</text></g><path d="M112,24 180,26.1 180,27.3 112,26.8 Z" fill="url(#fade)"/><g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" letter-spacing=".5" fill="url(#fade)" filter="url(#glow)" clip-path="url(#tip)"><text transform="rotate(3.5 182 26)" x="182" y="26">&lt;svg viewBox="0 0 360 56"&gt;</text><text x="182" y="41">&lt;path d="M0,28 C16,26.6"&gt;</text></g>
+</svg>
+<div class="controls">
+<button class="pick" id="pickbtn">Temper SVGs</button>
+<div class="scaleseg" id="scales" role="group"></div>
+<button class="quench" id="quench" hidden>Quench</button>
+<button class="saveall" id="saveall" hidden>Bundle everything (.zip)</button>
+</div>
+<p class="hint" id="hint"></p>
+<div class="ember" id="ember" hidden><i></i></div>
+<div id="bench"></div>
+<p class="empty" id="empty">Nothing on the bench yet. The forge is ready.</p>
+<footer>
+<div>Zero telemetry<svg class="heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Private on-device SVG tempering — nothing uploaded</div>
+<div>Made with Proton's Clever Cat (Lumo AI) by <b class="credit">cknightshift v1.24</b></div>
+</footer>
+<input type="file" id="pick" accept=".svg,image/svg+xml" multiple>
+
+<script type="module">
+const SVG_NS = 'http://www.w3.org/2000/svg';
+const MAX_EDGE = 16384;
+const MAX_AREA = 100000000;
+const FALLBACK = 1024;
+const DISARM_MS = 2500;
+const TRIAL_SIDE = 512;
+const TRIAL_PASS = 0.995;
+const SHIFT_LEVEL = 8;
+const FRAME_COUNT = 20;
+const WITNESS_SIDE = 64;
+const LOOP_PAD = 120;
+const TEMPO_CEILING = 10000;
+const EMBER_ALPHA = 128;
+const EMBER_COLOURS = 256;
+const EMBER_LATTICE = 4096;
+const EMBER_SAMPLE = 65536;
+const MOVES_RE = /<animate[\s>]|<animateTransform[\s>]|<animateMotion[\s>]|<set[\s>]|@keyframes/;
+const SCALES = [
+  { mult: 1, word: 'True', sense: 'the SVG tempered at its original size' },
+  { mult: 4, word: 'Honed', sense: 'four times the SVG size, fine-grained and polished for large viewing surfaces' }
+];
+const KIND_PNG = [{ description: 'PNG image', accept: { 'image/png': ['.png'] } }];
+const KIND_WEBP = [{ description: 'WebP image', accept: { 'image/webp': ['.webp'] } }];
+const KIND_ZIP = [{ description: 'ZIP archive', accept: { 'application/zip': ['.zip'] } }];
+const KIND_GIF = [{ description: 'GIF image', accept: { 'image/gif': ['.gif'] } }];
+
+const bench = document.getElementById('bench');
+const pickBtn = document.getElementById('pickbtn');
+const pick = document.getElementById('pick');
+const saveAllBtn = document.getElementById('saveall');
+const quenchBtn = document.getElementById('quench');
+const scalesEl = document.getElementById('scales');
+const hintEl = document.getElementById('hint');
+const empty = document.getElementById('empty');
+const emberEl = document.getElementById('ember');
+
+let temper = SCALES[0];
+let benchQueue = Promise.resolve();
+let pending = 0;
+const lit = (on) => {
+  pending += on ? 1 : -1;
+  emberEl.hidden = !pending;
+};
+const loaded = [];
+const outputs = [];
+const liveUrls = [];
+
+const el = (tag, cls, text) => {
+  const node = document.createElement(tag);
+  if (cls) node.className = cls;
+  if (text !== undefined) node.textContent = text;
+  return node;
+};
+
+const fmtBytes = (bytes) => {
+  if (bytes < 1024) return bytes + ' B';
+  if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+  return (bytes / 1048576).toFixed(2) + ' MB';
+};
+
+const stem = (name) => name.replace(/\.svg$/i, '');
+
+const releaseAll = () => {
+  while (liveUrls.length) URL.revokeObjectURL(liveUrls.pop());
+};
+
+const save = async (blob, name, kinds) => {
+  if ('showSaveFilePicker' in window) {
+    try {
+      const handle = await window.showSaveFilePicker({ suggestedName: name, types: kinds });
+      const stream = await handle.createWritable();
+      await stream.write(blob);
+      await stream.close();
+      return;
+    } catch (err) {
+      if (err && err.name === 'AbortError') return;
+    }
+  }
+  const url = URL.createObjectURL(blob);
+  liveUrls.push(url);
+  const anchor = el('a');
+  anchor.href = url;
+  anchor.download = name;
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+};
+
+const CRC_TABLE = new Uint32Array(256).map((_, n) => {
+  let c = n;
+  for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1;
+  return c >>> 0;
+});
+
+const crc32 = (bytes) => {
+  let crc = 0xffffffff;
+  for (let i = 0; i < bytes.length; i++) crc = CRC_TABLE[(crc ^ bytes[i]) & 0xff] ^ (crc >>> 8);
+  return (crc ^ 0xffffffff) >>> 0;
+};
+
+const dosStamp = (date) => [
+  ((date.getHours() << 11) | (date.getMinutes() << 5) | (date.getSeconds() >> 1)) & 0xffff,
+  (((date.getFullYear() - 1980) << 9) | ((date.getMonth() + 1) << 5) | date.getDate()) & 0xffff
+];
+
+const uniqueName = (base, ext, taken) => {
+  let name = base + '.' + ext;
+  let n = 2;
+  while (taken.has(name)) name = base + ' (' + n++ + ').' + ext;
+  taken.add(name);
+  return name;
+};
+
+const forgeZip = async (entries) => {
+  const utf8 = new TextEncoder();
+  const [dTime, dDate] = dosStamp(new Date());
+  const parts = [];
+  const central = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const nameBytes = utf8.encode(entry.name);
+    const data = new Uint8Array(await entry.blob.arrayBuffer());
+    const crc = crc32(data);
+    const local = new Uint8Array(30 + nameBytes.length);
+    const lv = new DataView(local.buffer);
+    lv.setUint32(0, 0x04034b50, true);
+    lv.setUint16(4, 20, true);
+    lv.setUint16(6, 0x0800, true);
+    lv.setUint16(8, 0, true);
+    lv.setUint16(10, dTime, true);
+    lv.setUint16(12, dDate, true);
+    lv.setUint32(14, crc, true);
+    lv.setUint32(18, data.length, true);
+    lv.setUint32(22, data.length, true);
+    lv.setUint16(26, nameBytes.length, true);
+    lv.setUint16(28, 0, true);
+    local.set(nameBytes, 30);
+    parts.push(local, data);
+    const dir = new Uint8Array(46 + nameBytes.length);
+    const dv = new DataView(dir.buffer);
+    dv.setUint32(0, 0x02014b50, true);
+    dv.setUint16(4, 20, true);
+    dv.setUint16(6, 20, true);
+    dv.setUint16(8, 0x0800, true);
+    dv.setUint16(10, 0, true);
+    dv.setUint16(12, dTime, true);
+    dv.setUint16(14, dDate, true);
+    dv.setUint32(16, crc, true);
+    dv.setUint32(20, data.length, true);
+    dv.setUint32(24, data.length, true);
+    dv.setUint16(28, nameBytes.length, true);
+    dv.setUint32(42, offset, true);
+    dir.set(nameBytes, 46);
+    central.push(dir);
+    offset += local.length + data.length;
+  }
+  const dirSize = central.reduce((sum, dir) => sum + dir.length, 0);
+  const end = new Uint8Array(22);
+  const ev = new DataView(end.buffer);
+  ev.setUint32(0, 0x06054b50, true);
+  ev.setUint16(8, entries.length, true);
+  ev.setUint16(10, entries.length, true);
+  ev.setUint32(12, dirSize, true);
+  ev.setUint32(16, offset, true);
+  return new Blob([...parts, ...central, end], { type: 'application/zip' });
+};
+
+SCALES.forEach((entry) => {
+  const seg = el('button', entry === temper ? 'on' : '', entry.word);
+  seg.addEventListener('click', () => {
+    if (entry === temper) return;
+    temper = entry;
+    scalesEl.querySelectorAll('button').forEach((button) => button.classList.toggle('on', button === seg));
+    speakTemper();
+    refill();
+  });
+  scalesEl.append(seg);
+});
+
+const speakTemper = () => {
+  hintEl.replaceChildren(el('b', '', temper.word));
+  hintEl.append(' — ' + temper.sense + '.');
+};
+speakTemper();
+
+pickBtn.addEventListener('click', () => pick.click());
+pick.addEventListener('change', () => {
+  const incoming = [...pick.files];
+  pick.value = '';
+  intake(incoming);
+});
+
+const keyOf = (file) => file.name + '|' + file.size + '|' + file.lastModified;
+
+const intake = async (incoming) => {
+  let seated = false;
+  for (const file of incoming) {
+    const known = loaded.some((held) => keyOf(held) === keyOf(file));
+    if (known) {
+      benchQueue = benchQueue.then(() => bench.append(rowSkip(file.name)));
+      continue;
+    }
+    loaded.push(file);
+    seated = true;
+    benchQueue = benchQueue.then(async () => {
+      lit(1);
+      try {
+        await forge(file);
+      } catch (err) {
+        bench.append(rowFail(file.name, err.message || String(err)));
+      }
+      lit(0);
+    });
+  }
+  if (seated) refreshChrome();
+};
+
+let refillQueued = false;
+const refill = () => {
+  if (refillQueued) return;
+  refillQueued = true;
+  benchQueue = benchQueue.then(async () => {
+    refillQueued = false;
+    lit(1);
+    releaseAll();
+    bench.replaceChildren();
+    outputs.length = 0;
+    for (const file of loaded) {
+      try {
+        await forge(file);
+      } catch (err) {
+        bench.append(rowFail(file.name, err.message || String(err)));
+      }
+    }
+    refreshChrome();
+    lit(0);
+  });
+  return benchQueue;
+};
+
+let quenchArmed = false;
+let quenchTimer = 0;
+
+const disarmQuench = () => {
+  quenchArmed = false;
+  quenchBtn.textContent = 'Quench';
+};
+
+const refreshChrome = () => {
+  saveAllBtn.hidden = outputs.length === 0;
+  quenchBtn.hidden = loaded.length === 0;
+  empty.hidden = loaded.length > 0;
+  if (quenchBtn.hidden) {
+    clearTimeout(quenchTimer);
+    disarmQuench();
+  }
+};
+
+quenchBtn.addEventListener('click', () => {
+  if (!quenchArmed) {
+    quenchArmed = true;
+    quenchBtn.textContent = 'Confirm quench';
+    clearTimeout(quenchTimer);
+    quenchTimer = setTimeout(disarmQuench, DISARM_MS);
+    return;
+  }
+  clearTimeout(quenchTimer);
+  disarmQuench();
+  loaded.length = 0;
+  outputs.length = 0;
+  releaseAll();
+  bench.replaceChildren();
+  refreshChrome();
+});
+
+const rowSkip = (name) => {
+  const card = el('div', 'card dead');
+  const info = el('div', 'info');
+  info.append(el('div', 'fname', name));
+  info.append(el('div', 'note', 'Already on the bench — skipped.'));
+  card.append(info);
+  return card;
+};
+
+const rowFail = (name, why) => {
+  const card = el('div', 'card dead');
+  const thumb = el('div', 'thumb', '\u2715');
+  const info = el('div', 'info');
+  info.append(el('div', 'fname', name));
+  info.append(el('div', 'note bad', 'Could not be forged — ' + why));
+  card.append(thumb, info);
+  return card;
+};
+
+const diagnose = (text, svg) => {
+  const notes = [];
+  if (MOVES_RE.test(text)) notes.push(['It moves — a living drawing, one measured loop.', '']);
+  if (svg.querySelector('script')) notes.push(['It carried a script. Removed before forging.', 'warn']);
+  if (svg.querySelector('foreignObject')) notes.push(['It carried foreign content. Removed before forging.', 'warn']);
+  if (/font-family|@font-face/.test(text)) {
+    notes.push(['Its lettering rides on fonts installed on this machine. If they are absent, the lettering shifts.', '']);
+  }
+  if (/<(image|use)[\s>]/i.test(text)) {
+    notes.push(['It references pictures or parts. Embedded ones travel; remote ones were cut at the gate.', '']);
+  }
+  if (/https?:\/\/[^"'\s]+["']/.test(text) && /(href|xlink:href)/.test(text)) {
+    notes.push(['It pointed at the outside world. Those links were severed — private means private.', 'warn']);
+  }
+  return notes;
+};
+
+const purify = (svg) => {
+  svg.querySelectorAll('script,foreignObject').forEach((node) => node.remove());
+  svg.querySelectorAll('*').forEach((node) => {
+    [...node.attributes].forEach((attr) => {
+      const name = attr.name.toLowerCase();
+      const value = (attr.value || '').trim().toLowerCase();
+      if (name.startsWith('on')) node.removeAttribute(attr.name);
+      if ((name === 'href' || name === 'xlink:href') &&
+          (value.startsWith('javascript:') || value.startsWith('data:text') || value.startsWith('//') || /^https?:/.test(value))) {
+        node.removeAttribute(attr.name);
+      }
+    });
+  });
+};
+
+const barePx = (raw) => {
+  const found = /^([0-9]*\.?[0-9]+)(?:px)?$/i.exec(String(raw || '').trim());
+  return found ? parseFloat(found[1]) : NaN;
+};
+
+const naturalSize = (svg) => {
+  const parts = (svg.getAttribute('viewBox') || '').trim().split(/[\s,]+/).map(Number);
+  if (parts.length === 4 && parts.every(Number.isFinite) && parts[2] > 0 && parts[3] > 0) {
+    return { width: parts[2], height: parts[3] };
+  }
+  const width = barePx(svg.getAttribute('width'));
+  const height = barePx(svg.getAttribute('height'));
+  if (Number.isFinite(width) && Number.isFinite(height) && width > 0 && height > 0) {
+    return { width, height };
+  }
+  return { width: FALLBACK, height: FALLBACK, lost: true };
+};
+
+const readTempo = (svgText) => {
+  const matches = [...svgText.matchAll(/dur=["']([\d.]+)(m?s)["']/g)];
+  if (!matches.length) return { ms: null, assumed: true };
+  const longest = Math.max(...matches.map((m) => parseFloat(m[1]) * (m[2] === 's' ? 1000 : 1)));
+  if (!Number.isFinite(longest) || longest <= 0) return { ms: null, assumed: true };
+  return { ms: Math.min(Math.max(longest, 400), TEMPO_CEILING), assumed: false, trimmed: longest > TEMPO_CEILING };
+};
+
+const encode = (canvas, type, quality) =>
+  new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('the encoder refused'))), type, quality)
+  );
+
+const smallLuma = (source, w, h) => {
+  const scale = Math.min(1, TRIAL_SIDE / Math.max(w, h));
+  const tw = Math.max(1, Math.round(w * scale));
+  const th = Math.max(1, Math.round(h * scale));
+  const canvas = document.createElement('canvas');
+  canvas.width = tw;
+  canvas.height = th;
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, tw, th);
+  const { data } = ctx.getImageData(0, 0, tw, th);
+  const luma = new Float64Array(tw * th);
+  let shifted = 0;
+  for (let i = 0; i < luma.length; i++) {
+    const r = data[i * 4];
+    const g = data[i * 4 + 1];
+    const b = data[i * 4 + 2];
+    luma[i] = 0.299 * r + 0.587 * g + 0.114 * b;
+    if (Math.max(r, g, b) - Math.min(r, g, b) > SHIFT_LEVEL) shifted++;
+  }
+  return { luma, w: tw, h: th, shifted };
+};
+
+const trialScore = (a, b, w, h) => {
+  const C1 = 6.5025;
+  const C2 = 58.5225;
+  const WIN = 8;
+  let total = 0;
+  let windows = 0;
+  for (let wy = 0; wy + WIN <= h; wy += WIN) {
+    for (let wx = 0; wx + WIN <= w; wx += WIN) {
+      let ma = 0;
+      let mb = 0;
+      for (let y = 0; y < WIN; y++) {
+        const row = (wy + y) * w + wx;
+        for (let x = 0; x < WIN; x++) {
+          ma += a[row + x];
+          mb += b[row + x];
+        }
+      }
+      ma /= WIN * WIN;
+      mb /= WIN * WIN;
+      let va = 0;
+      let vb = 0;
+      let cov = 0;
+      for (let y = 0; y < WIN; y++) {
+        const row = (wy + y) * w + wx;
+        for (let x = 0; x < WIN; x++) {
+          const da = a[row + x] - ma;
+          const db = b[row + x] - mb;
+          va += da * da;
+          vb += db * db;
+          cov += da * db;
+        }
+      }
+      va /= WIN * WIN - 1;
+      vb /= WIN * WIN - 1;
+      cov /= WIN * WIN - 1;
+      total += ((2 * ma * mb + C1) * (2 * cov + C2)) / ((ma * ma + mb * mb + C1) * (va + vb + C2));
+      windows++;
+    }
+  }
+  return windows ? total / windows : 1;
+};
+
+const holdTrial = async (master, webp) => {
+  const bitmap = await createImageBitmap(webp);
+  const proof = smallLuma(master, master.width, master.height);
+  const twin = smallLuma(bitmap, bitmap.width, bitmap.height);
+  bitmap.close();
+  if (proof.w !== twin.w || proof.h !== twin.h) return null;
+  const score = trialScore(proof.luma, twin.luma, proof.w, proof.h);
+  const shiftedPct = Math.round((twin.shifted / twin.luma.length) * 1000) / 10;
+  return { score, shiftedPct };
+};
+
+const emberPalette = (data) => {
+  const stride = Math.max(4, 4 * Math.floor(data.length / (4 * EMBER_SAMPLE)));
+  const pixels = [];
+  for (let at = 0; at + 3 < data.length; at += stride) {
+    if (data[at + 3] < EMBER_ALPHA) continue;
+    pixels.push([data[at], data[at + 1], data[at + 2]]);
+  }
+  const boxes = [pixels];
+  while (boxes.length < EMBER_COLOURS - 1) {
+    let pick = -1;
+    let reach = 0;
+    boxes.forEach((box, seat) => {
+      if (box.length < 2 || box.length < Math.ceil(pixels.length / EMBER_COLOURS / 2)) return;
+      for (let c = 0; c < 3; c++) {
+        let lo = 255;
+        let hi = 0;
+        for (const p of box) {
+          if (p[c] < lo) lo = p[c];
+          if (p[c] > hi) hi = p[c];
+        }
+        const span = (hi - lo) * box.length;
+        if (span > reach) {
+          reach = span;
+          pick = seat * 4 + c;
+        }
+      }
+    });
+    if (pick < 0) break;
+    const box = boxes[pick >> 2];
+    const c = pick & 3;
+    box.sort((a, b) => a[c] - b[c]);
+    const mid = box.length >> 1;
+    boxes.splice(pick >> 2, 1, box.slice(0, mid), box.slice(mid));
+  }
+  const palette = boxes.map((box) => box.length
+    ? [Math.round(box.reduce((s, p) => s + p[0], 0) / box.length),
+       Math.round(box.reduce((s, p) => s + p[1], 0) / box.length),
+       Math.round(box.reduce((s, p) => s + p[2], 0) / box.length)]
+    : [0, 0, 0]);
+  const lattice = new Int16Array(EMBER_LATTICE);
+  for (let b = 0; b < EMBER_LATTICE; b++) {
+    const r = ((b >> 8) << 4) | 8;
+    const g = (((b >> 4) & 15) << 4) | 8;
+    const u = ((b & 15) << 4) | 8;
+    let best = 0;
+    let near = Infinity;
+    palette.forEach((p, i) => {
+      const d = (p[0] - r) * (p[0] - r) + (p[1] - g) * (p[1] - g) + (p[2] - u) * (p[2] - u);
+      if (d < near) {
+        near = d;
+        best = i;
+      }
+    });
+    lattice[b] = best;
+  }
+  return { palette, lattice };
+};
+
+const emberLzw = (indices, minCodeSize) => {
+  const clear = 1 << minCodeSize;
+  const stop = clear + 1;
+  const out = [];
+  let block = [];
+  let dict = new Map();
+  let size = minCodeSize + 1;
+  let next = stop + 1;
+  let buf = 0;
+  let bits = 0;
+  const write = (byte) => {
+    block.push(byte);
+    if (block.length === 255) {
+      out.push(block.length, ...block);
+      block = [];
+    }
+  };
+  const emit = (code) => {
+    buf |= code << bits;
+    bits += size;
+    while (bits >= 8) {
+      write(buf & 255);
+      buf >>= 8;
+      bits -= 8;
+    }
+  };
+  emit(clear);
+  let run = indices[0];
+  for (let at = 1; at < indices.length; at++) {
+    const key = (run << 8) | indices[at];
+    const hit = dict.get(key);
+    if (hit !== undefined) {
+      run = hit;
+      continue;
+    }
+    emit(run);
+    if (next < 4096) {
+      dict.set(key, next);
+      if (next === 1 << size && size < 12) size++;
+      next++;
+    } else {
+      emit(clear);
+      dict.clear();
+      next = stop + 1;
+      size = minCodeSize + 1;
+    }
+    run = indices[at];
+  }
+  emit(run);
+  emit(stop);
+  if (bits) write(buf & 255);
+  if (block.length) out.push(block.length, ...block);
+  out.push(0);
+  return new Uint8Array(out);
+};
+
+const forgeEmber = async (frames, width, height) => {
+  const out = [];
+  const byte = (v) => out.push(v & 255);
+  const word = (v) => {
+    byte(v);
+    byte(v >> 8);
+  };
+  for (const c of 'GIF89a') byte(c.charCodeAt(0));
+  word(width);
+  word(height);
+  byte(0x70);
+  byte(0);
+  byte(0);
+  out.push(0x21, 0xFF, 0x0B);
+  for (const c of 'NETSCAPE2.0') byte(c.charCodeAt(0));
+  out.push(3, 1);
+  word(0);
+  byte(0);
+  const sheet = document.createElement('canvas');
+  sheet.width = width;
+  sheet.height = height;
+  const ctx = sheet.getContext('2d', { willReadFrequently: true });
+  for (const frame of frames) {
+    const bitmap = await createImageBitmap(await frame.shot);
+    ctx.clearRect(0, 0, width, height);
+    ctx.drawImage(bitmap, 0, 0);
+    bitmap.close();
+    const { data } = ctx.getImageData(0, 0, width, height);
+    const { palette, lattice } = emberPalette(data);
+    const clearSeat = palette.length;
+    let clearSeen = false;
+    const indices = new Uint8Array(width * height);
+    for (let p = 0, at = 0; p < indices.length; p++, at += 4) {
+      if (data[at + 3] < EMBER_ALPHA) {
+        indices[p] = clearSeat;
+        clearSeen = true;
+      } else {
+        indices[p] = lattice[((data[at] >> 4) << 8) | ((data[at + 1] >> 4) << 4) | (data[at + 2] >> 4)];
+      }
+    }
+    const seats = clearSeen ? clearSeat + 1 : palette.length;
+    const tableBits = Math.max(2, Math.ceil(Math.log2(Math.max(seats, 2))));
+    const delayCs = Math.max(1, Math.round(frame.delay / 10));
+    out.push(0x21, 0xF9, 0x04, clearSeen ? 0x09 : 0x04);
+    word(delayCs);
+    byte(clearSeat);
+    byte(0);
+    out.push(0x2C);
+    word(0);
+    word(0);
+    word(width);
+    word(height);
+    byte(0x80 | tableBits - 1);
+    for (const p of palette) {
+      byte(p[0]);
+      byte(p[1]);
+      byte(p[2]);
+    }
+    for (let filler = palette.length; filler < 1 << tableBits; filler++) {
+      byte(0);
+      byte(0);
+      byte(0);
+    }
+    byte(tableBits);
+    const packed = emberLzw(indices, tableBits);
+    for (let at = 0; at < packed.length; at++) byte(packed[at]);
+  }
+  byte(0x3B);
+  return new Blob([new Uint8Array(out)], { type: 'image/gif' });
+};
+
+const PNG_SIG = [137, 80, 78, 71, 13, 10, 26, 10];
+
+const chunkBytes = (type, data) => {
+  const out = new Uint8Array(12 + data.length);
+  const view = new DataView(out.buffer);
+  view.setUint32(0, data.length);
+  for (let i = 0; i < 4; i++) out[4 + i] = type.charCodeAt(i);
+  out.set(data, 8);
+  view.setUint32(8 + data.length, crc32(out.subarray(4, 8 + data.length)));
+  return out;
+};
+
+const parsePng = (bytes) => {
+  const chunks = [];
+  let at = 8;
+  while (at < bytes.length) {
+    const view = new DataView(bytes.buffer, bytes.byteOffset + at);
+    const len = view.getUint32(0);
+    const type = String.fromCharCode(bytes[at + 4], bytes[at + 5], bytes[at + 6], bytes[at + 7]);
+    const data = bytes.subarray(at + 8, at + 8 + len);
+    chunks.push({ type, data });
+    at += 12 + len;
+  }
+  return chunks;
+};
+
+const apngCtl = (frames) => {
+  const data = new Uint8Array(8);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, frames);
+  view.setUint32(4, 0);
+  return chunkBytes('acTL', data);
+};
+
+const apngFctl = (seq, width, height, delayMs) => {
+  const data = new Uint8Array(26);
+  const view = new DataView(data.buffer);
+  view.setUint32(0, seq);
+  view.setUint32(4, width);
+  view.setUint32(8, height);
+  view.setUint32(12, 0);
+  view.setUint32(16, 0);
+  view.setUint16(20, Math.max(1, Math.round(delayMs)));
+  view.setUint16(22, 1000);
+  view.setUint8(24, 0);
+  view.setUint8(25, 0);
+  return chunkBytes('fcTL', data);
+};
+
+const apngFdat = (seq, idat) => {
+  const data = new Uint8Array(4 + idat.length);
+  new DataView(data.buffer).setUint32(0, seq);
+  data.set(idat, 4);
+  return chunkBytes('fdAT', data);
+};
+
+const forgePulse = async (frames, width, height) => {
+  const first = parsePng(new Uint8Array(await (await frames[0].shot).arrayBuffer()));
+  const head = first.filter((chunk) => chunk.type !== 'IDAT' && chunk.type !== 'IEND');
+  const firstIdats = first.filter((chunk) => chunk.type === 'IDAT').map((chunk) => chunk.data);
+  const parts = [new Uint8Array(PNG_SIG)];
+  for (const chunk of head) parts.push(chunkBytes(chunk.type, chunk.data));
+  parts.push(apngCtl(frames.length));
+  parts.push(apngFctl(0, width, height, frames[0].delay));
+  let seq = 1;
+  for (const data of firstIdats) parts.push(chunkBytes('IDAT', data));
+  for (let i = 1; i < frames.length; i++) {
+    const png = parsePng(new Uint8Array(await (await frames[i].shot).arrayBuffer()));
+    parts.push(apngFctl(seq, width, height, frames[i].delay));
+    seq++;
+    for (const chunk of png) {
+      if (chunk.type !== 'IDAT') continue;
+      parts.push(apngFdat(seq, chunk.data));
+      seq++;
+    }
+  }
+  parts.push(chunkBytes('IEND', new Uint8Array(0)));
+  return new Blob(parts, { type: 'image/apng' });
+};
+
+const awaitTick = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+
+const bottleMotion = async (svgMarkup, width, height, loopMs) => {
+  const holder = el('div');
+  holder.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:.001;pointer-events:none';
+  const stage = el('img');
+  stage.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup);
+  stage.width = width;
+  stage.height = height;
+  holder.append(stage);
+  document.body.append(holder);
+  const frames = [];
+  const witness = document.createElement('canvas');
+  witness.width = WITNESS_SIDE;
+  witness.height = WITNESS_SIDE;
+  const witnessCtx = witness.getContext('2d', { willReadFrequently: true });
+  const marks = new Set();
+  try {
+    await stage.decode();
+    const step = loopMs / FRAME_COUNT;
+    for (let i = 0; i < FRAME_COUNT; i++) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width;
+      canvas.height = height;
+      canvas.getContext('2d').drawImage(stage, 0, 0, width, height);
+      const shot = encode(canvas, 'image/png');
+      shot.catch(() => {});
+      witnessCtx.drawImage(stage, 0, 0, WITNESS_SIDE, WITNESS_SIDE);
+      marks.add(witnessCtx.getImageData(0, 0, WITNESS_SIDE, WITNESS_SIDE).data.join(','));
+      frames.push({ shot, delay: step });
+      await new Promise((pause) => setTimeout(pause, step));
+      await awaitTick();
+    }
+  } finally {
+    holder.remove();
+  }
+  if (marks.size < 2) return null;
+  return frames;
+};
+
+const forge = async (file) => {
+  const text = await file.text();
+  const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
+  const svg = doc.documentElement;
+  if (!svg || svg.localName !== 'svg' || doc.querySelector('parsererror')) {
+    throw new Error('not readable as an SVG drawing');
+  }
+  const notes = diagnose(text, svg);
+  const natural = naturalSize(svg);
+  if (natural.lost) notes.unshift(['It declared no size, so it was drawn on a 1024 square.', 'warn']);
+
+  purify(svg);
+
+  let width = Math.round(natural.width * temper.mult);
+  let height = Math.round(natural.height * temper.mult);
+  const shrink = Math.min(1, MAX_EDGE / Math.max(width, height), Math.sqrt(MAX_AREA / (width * height)));
+  if (shrink < 1) {
+    width = Math.max(1, Math.floor(width * shrink));
+    height = Math.max(1, Math.floor(height * shrink));
+    notes.push(['Trimmed to ' + width + '\u00d7' + height + ' to stay inside safe canvas bounds.', 'warn']);
+  }
+
+  if (!svg.getAttribute('viewBox')) svg.setAttribute('viewBox', '0 0 ' + natural.width + ' ' + natural.height);
+  if (!svg.getAttribute('xmlns')) svg.setAttribute('xmlns', SVG_NS);
+  svg.setAttribute('width', width + 'px');
+  svg.setAttribute('height', height + 'px');
+
+  const markup = new XMLSerializer().serializeToString(svg);
+  const animated = MOVES_RE.test(text);
+
+  const blob = new Blob([markup], { type: 'image/svg+xml' });
+  const url = URL.createObjectURL(blob);
+  const painter = new Image();
+  painter.decoding = 'async';
+  painter.src = url;
+  try {
+    await painter.decode();
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext('2d').drawImage(painter, 0, 0, width, height);
+
+  const png = await encode(canvas, 'image/png');
+  const webp = (await encode(canvas, 'image/webp', 0.92).catch(() => null));
+  const featherReal = webp !== null && webp.type === 'image/webp';
+
+  let verdict = null;
+  if (featherReal) {
+    const result = await holdTrial(canvas, webp).catch(() => null);
+    if (result) {
+      const lighter = Math.round((1 - webp.size / png.size) * 100);
+      if (result.score >= TRIAL_PASS) {
+        verdict = ['The Feather is the certain grab — ' + lighter + '% lighter, indistinguishable to the eye.', ''];
+      } else {
+        verdict = ['The Anvil is the certain grab. The Feather drifted — ' + lighter + '% lighter, but ' + result.shiftedPct + '% of its pixels shifted.', 'warn'];
+      }
+    }
+  }
+
+  let pulse = null;
+  let ember = null;
+  if (animated) {
+    const tempo = readTempo(text);
+    const loopMs = tempo.ms || 3000;
+    const loopPadded = loopMs + LOOP_PAD;
+    if (tempo.assumed) notes.unshift(['Its tempo was not written down, so the loop was measured at 3 seconds.', 'warn']);
+    if (tempo.trimmed) notes.unshift(['Its written tempo ran long, so the loop was measured at 10 seconds.', 'warn']);
+    let frames = null;
+    let spilled = false;
+    try {
+      frames = await bottleMotion('<?xml version="1.0" encoding="UTF-8"?>\n' + markup, width, height, loopPadded);
+    } catch (err) {
+      spilled = true;
+      notes.push(['Its motion could not be bottled — it leaves still, an Anvil of the first frame.', 'warn']);
+    }
+    if (!frames && !spilled) notes.push(['Its motion could not be captured — every frame came out identical, so it leaves still, an Anvil of the first frame.', 'warn']);
+    if (frames) {
+      try {
+        pulse = await forgePulse(frames, width, height);
+      } catch (err) {
+        notes.push(['The Pulse was refused at the forge — the motion leaves as an Ember alone.', 'warn']);
+      }
+      try {
+        ember = await forgeEmber(frames, width, height);
+      } catch (err) {
+        notes.push(['The Ember would not kindle — the motion leaves as a Pulse alone.', 'warn']);
+      }
+    }
+  }
+
+  if (animated && (pulse || ember)) {
+    const bottles = [];
+    if (pulse) bottles.push('the Pulse (animated PNG)');
+    if (ember) bottles.push('the Ember (animated GIF)');
+    notes.unshift(['The motion rides in ' + bottles.join(' and ') + '. The Anvil and the Feather are stills of the first frame.', '']);
+  }
+  outputs.push({ stem: stem(file.name), png, webp: featherReal ? webp : null, apng: pulse, gif: ember });
+  bench.append(buildRow(file.name, width, height, png, featherReal ? webp : null, pulse, ember, notes, natural.lost, verdict));
+};
+
+const outButton = (lead, label, bytes) => {
+  const btn = el('button', 'out');
+  btn.append(el('b', '', lead));
+  btn.append(document.createTextNode(' ' + label + ' '));
+  btn.append(el('i', '', fmtBytes(bytes)));
+  return btn;
+};
+
+const buildRow = (name, width, height, png, webp, pulse, ember, notes, lost, verdict) => {
+  const card = el('div', 'card');
+  const thumbUrl = URL.createObjectURL(png);
+  liveUrls.push(thumbUrl);
+  const thumb = el('img', 'thumb');
+  thumb.src = thumbUrl;
+  thumb.alt = '';
+
+  const info = el('div', 'info');
+  info.append(el('div', 'fname', name));
+  const drawn = lost ? 'size undeclared' : Math.round(width / temper.mult) + '\u00d7' + Math.round(height / temper.mult) + ' drawn';
+  info.append(el('div', 'fmeta', drawn + ' \u00b7 forged at ' + width + '\u00d7' + height + ' \u00b7 ' + temper.word));
+  if (!webp) info.append(el('div', 'note bad', 'This browser refuses WebP forging — the Anvil travels alone.'));
+  notes.forEach(([words, tone]) => info.append(el('div', 'note ' + tone, words)));
+  if (verdict) info.append(el('div', 'note ' + verdict[1], verdict[0]));
+
+  const stamp = '@' + temper.mult + 'x';
+  const outputsCol = el('div', 'outputs');
+  const anvil = outButton('Anvil', 'PNG', png.size);
+  anvil.addEventListener('click', () => save(png, stem(name) + stamp + '.png', KIND_PNG));
+  outputsCol.append(anvil);
+  if (webp) {
+    const feather = outButton('Feather', 'WebP', webp.size);
+    feather.addEventListener('click', () => save(webp, stem(name) + stamp + '.webp', KIND_WEBP));
+    outputsCol.append(feather);
+  }
+  if (pulse) {
+    const pulseBtn = outButton('Pulse', 'APNG', pulse.size);
+    pulseBtn.addEventListener('click', () => save(pulse, stem(name) + stamp + '-pulse.png', KIND_PNG));
+    outputsCol.append(pulseBtn);
+  }
+  if (ember) {
+    const emberBtn = outButton('Ember', 'GIF', ember.size);
+    emberBtn.addEventListener('click', () => save(ember, stem(name) + stamp + '-ember.gif', KIND_GIF));
+    outputsCol.append(emberBtn);
+  }
+
+  card.append(thumb, info, outputsCol);
+  return card;
+};
+
+saveAllBtn.addEventListener('click', async () => {
+  if (!outputs.length || saveAllBtn.disabled) return;
+  saveAllBtn.disabled = true;
+  try {
+    const taken = new Set();
+    const entries = [];
+    const stamp = '@' + temper.mult + 'x';
+    for (const item of outputs) {
+      if (item.png) entries.push({ name: uniqueName(item.stem + stamp, 'png', taken), blob: item.png });
+      if (item.webp) entries.push({ name: uniqueName(item.stem + stamp, 'webp', taken), blob: item.webp });
+      if (item.apng) entries.push({ name: uniqueName(item.stem + stamp + '-pulse', 'png', taken), blob: item.apng });
+      if (item.gif) entries.push({ name: uniqueName(item.stem + stamp + '-ember', 'gif', taken), blob: item.gif });
+    }
+    const bundle = await forgeZip(entries);
+    await save(bundle, 'svg-tempering-' + temper.word.toLowerCase() + '.zip', KIND_ZIP);
+  } finally {
+    saveAllBtn.disabled = false;
+  }
+});
+</script>
+</body>
+</html>
