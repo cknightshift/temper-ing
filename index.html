@@ -4,8 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>SVG Temper ⇄ ing</title>
-<meta name="description" content="Precision local rasterisation of SVG files. Crisp PNG and lean WebP, tempered on-device.">
+<meta name="description" content="Precision local rasterisation of SVG files. Crisp PNG, lean WebP, and animated APNG and GIF — tempered privately on-device.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Cpolygon points='24,6 24,26 8,16' fill='%23b04e90'/%3E%3C/svg%3E">
+<meta name="theme-color" content="#0b0f12">
+<link rel="canonical" href="https://temper.fussycat.app/">
+<meta property="og:url" content="https://temper.fussycat.app/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="SVG Tempering">
+<meta property="og:description" content="Precision local rasterisation of SVG files into crisp PNG, WebP, APNG and GIF — tempered privately on-device.">
+<meta property="og:image" content="https://temper.fussycat.app/temper-social.webp">
+<meta property="og:image:width" content="1248">
+<meta property="og:image:height" content="832">
+<meta property="og:site_name" content="SVG Tempering">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="SVG Tempering">
+<meta name="twitter:description" content="Precision local rasterisation of SVG files into crisp PNG, WebP, APNG and GIF — tempered privately on-device.">
+<meta name="twitter:image" content="https://temper.fussycat.app/temper-social.webp">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data: 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <style>
 :root{
@@ -83,33 +97,10 @@ input[type=file]{display:none}
 <p class="tagline"><span><span class="mag">SVG</span> is an image written as code — text, not pixels.</span><span><span class="teal">Tempering</span> changes exactly that.</span><span>Melded into an arsenal of PNG, WebP, APNG and GIF.</span></p>
 <a class="stable" href="https://fussycat.app/" target="_blank" rel="noopener noreferrer"><img src="temper-fussycat-app.svg" alt="fussycat.app"></a>
 </header>
-<svg class="motif" viewBox="0 0 360 56" aria-hidden="true">
-<defs>
-<linearGradient id="fade" x1="0" y1="0" x2="1" y2="0">
-<stop offset="0" style="stop-color:color-mix(in srgb,var(--magenta),white 70%)"/>
-<stop offset=".05" style="stop-color:var(--magenta)"/>
-<stop offset=".5" style="stop-color:color-mix(in srgb,var(--magenta),white 30%)"/>
-<stop offset=".95" style="stop-color:var(--magenta)"/>
-<stop offset="1" style="stop-color:color-mix(in srgb,var(--magenta),white 70%)"/>
-</linearGradient>
-<mask id="thin"><rect width="360" height="56" fill="#fff"/><rect x="110" y="20" width="70" height="11" fill="#000"/></mask>
-<clipPath id="half"><rect width="180" height="56"/></clipPath>
-<clipPath id="tip">
-<path d="M0,28 C16,26.6 38,12.8 62,11.5 C120,10.8 190,10.9 240,11.2 C285,11.6 338,24.5 360,28 C338,31.5 285,44.4 240,44.8 C190,45.1 120,45.2 62,44.5 C38,43.2 16,29.4 0,28 Z"/>
-</clipPath>
-<filter id="glow" x="-20%" y="-20%" width="140%" height="140%">
-<feGaussianBlur stdDeviation="2.4" result="soft"/>
-<feMerge>
-<feMergeNode in="soft"/>
-<feMergeNode in="SourceGraphic"/>
-</feMerge>
-</filter>
-</defs>
-<g clip-path="url(#half)" mask="url(#thin)"><text x="180" y="38" text-anchor="middle" font-size="30" letter-spacing="6" fill="url(#fade)" filter="url(#glow)" clip-path="url(#tip)">・一仁了二二二二二二フ</text></g><path d="M112,24 180,26.1 180,27.3 112,26.8 Z" fill="url(#fade)"/><g font-family="ui-monospace,Menlo,Consolas,monospace" font-size="12" letter-spacing=".5" fill="url(#fade)" filter="url(#glow)" clip-path="url(#tip)"><text transform="rotate(3.5 182 26)" x="182" y="26">&lt;svg viewBox="0 0 360 56"&gt;</text><text x="182" y="41">&lt;path d="M0,28 C16,26.6"&gt;</text></g>
-</svg>
+<img class="motif" src="temper-logo.webp" alt="SVG Tempering logo: a glowing sword resting across an anvil, its blade edged in pink light, the letters SVG glowing teal on the anvil face, sparks rising in a dark rock-walled forge." width="1376" height="768">
 <div class="controls">
 <button class="pick" id="pickbtn">Temper SVGs</button>
-<div class="scaleseg" id="scales" role="group"></div>
+<div class="scaleseg" id="scales" role="group" aria-label="Tempering scale"></div>
 <button class="quench" id="quench" hidden>Quench</button>
 <button class="saveall" id="saveall" hidden>Bundle everything (.zip)</button>
 </div>
@@ -119,10 +110,9 @@ input[type=file]{display:none}
 <p class="empty" id="empty">Nothing on the bench yet. The forge is ready.</p>
 <footer>
 <div>Zero telemetry<svg class="heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Private on-device SVG tempering — nothing uploaded</div>
-<div>Made with Proton's Clever Cat (Lumo AI) by <b class="credit">cknightshift v1.24</b></div>
+<div>Made with Proton's Clever Cat (Lumo AI) by <b class="credit">cknightshift v1.25</b></div>
 </footer>
 <input type="file" id="pick" accept=".svg,image/svg+xml" multiple>
-
 <script type="module">
 const SVG_NS = 'http://www.w3.org/2000/svg';
 const MAX_EDGE = 16384;
