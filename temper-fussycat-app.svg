@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="375" height="75" viewBox="0 0 1500 300">
+  <title>fussycat.app</title>
+
+  <!-- Shared type style -->
+  <g font-family="'Archivo Black','Arial Black','Helvetica Neue',sans-serif"
+     font-weight="900">
+
+    <!-- Border -->
+    <rect x="15" y="25" width="1470" height="250" rx="20"
+          fill="none" stroke="#d68fc0" stroke-width="10"/>
+
+    <!-- Wordmark with raised half-size suffix -->
+    <text x="750" y="210"
+          text-anchor="middle"
+          font-size="185"
+          letter-spacing="2"
+          fill="#d68fc0">fussycat<tspan font-size="92" letter-spacing="1" dx="6" dy="-46">.app</tspan></text>
+
+  </g>
+</svg>
