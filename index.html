@@ -110,7 +110,7 @@ input[type=file]{display:none}
 <p class="empty" id="empty">Nothing on the bench yet. The forge is ready.</p>
 <footer>
 <div>Zero telemetry<svg class="heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Private on-device SVG tempering — nothing uploaded</div>
-<div>Made with Proton's Clever Cat (Lumo AI) by <b class="credit">cknightshift v1.26</b></div>
+<div>Made with Proton's Clever Cat (Lumo AI) by <b class="credit">cknightshift v1.30</b></div>
 </footer>
 <input type="file" id="pick" accept=".svg,image/svg+xml" multiple>
 <script type="module">
@@ -153,6 +153,14 @@ const emberEl = document.getElementById('ember');
 let temper = SCALES[0];
 let benchQueue = Promise.resolve();
 let pending = 0;
+let epoch = 0;
+const enqueue = (task) => {
+  benchQueue = benchQueue.then(task).catch((err) => {
+    bench.append(rowFail('Bench', err.message || String(err)));
+    refreshChrome();
+  });
+  return benchQueue;
+};
 const lit = (on) => {
   pending += on ? 1 : -1;
   emberEl.hidden = !pending;
@@ -288,7 +296,7 @@ SCALES.forEach((entry) => {
     temper = entry;
     scalesEl.querySelectorAll('button').forEach((button) => button.classList.toggle('on', button === seg));
     speakTemper();
-    refill();
+    if (loaded.length) refill();
   });
   scalesEl.append(seg);
 });
@@ -311,21 +319,32 @@ const keyOf = (file) => file.name + '|' + file.size + '|' + file.lastModified;
 const intake = async (incoming) => {
   let seated = false;
   for (const file of incoming) {
+    const era = epoch;
     const known = loaded.some((held) => keyOf(held) === keyOf(file));
     if (known) {
-      benchQueue = benchQueue.then(() => bench.append(rowSkip(file.name)));
+      enqueue(() => {
+        if (era === epoch) bench.append(rowSkip(file.name));
+      });
       continue;
     }
     loaded.push(file);
     seated = true;
-    benchQueue = benchQueue.then(async () => {
+    enqueue(async () => {
+      if (era !== epoch) return;
       lit(1);
       try {
         await forge(file);
+        if (era === epoch) refreshChrome();
       } catch (err) {
-        bench.append(rowFail(file.name, err.message || String(err)));
+        if (era === epoch) {
+          bench.append(rowFail(file.name, err.message || String(err)));
+          const seat = loaded.indexOf(file);
+          if (seat >= 0) loaded.splice(seat, 1);
+          refreshChrome();
+        }
+      } finally {
+        lit(0);
       }
-      lit(0);
     });
   }
   if (seated) refreshChrome();
@@ -335,21 +354,35 @@ let refillQueued = false;
 const refill = () => {
   if (refillQueued) return;
   refillQueued = true;
-  benchQueue = benchQueue.then(async () => {
+  const era = epoch;
+  const batch = [...loaded];
+  enqueue(async () => {
     refillQueued = false;
+    if (era !== epoch) return;
     lit(1);
-    releaseAll();
-    bench.replaceChildren();
-    outputs.length = 0;
-    for (const file of loaded) {
-      try {
-        await forge(file);
-      } catch (err) {
-        bench.append(rowFail(file.name, err.message || String(err)));
+    try {
+      releaseAll();
+      bench.replaceChildren();
+      outputs.length = 0;
+      const failed = [];
+      for (const file of batch) {
+        if (era !== epoch) break;
+        if (!loaded.includes(file)) continue;
+        try {
+          await forge(file);
+        } catch (err) {
+          failed.push(file);
+          bench.append(rowFail(file.name, err.message || String(err)));
+        }
       }
+      for (const file of failed) {
+        const seat = loaded.indexOf(file);
+        if (seat >= 0) loaded.splice(seat, 1);
+      }
+      if (era === epoch) refreshChrome();
+    } finally {
+      lit(0);
     }
-    refreshChrome();
-    lit(0);
   });
   return benchQueue;
 };
@@ -365,7 +398,7 @@ const disarmQuench = () => {
 const refreshChrome = () => {
   saveAllBtn.hidden = outputs.length === 0;
   quenchBtn.hidden = loaded.length === 0;
-  empty.hidden = loaded.length > 0;
+  empty.hidden = loaded.length > 0 || bench.children.length > 0;
   if (quenchBtn.hidden) {
     clearTimeout(quenchTimer);
     disarmQuench();
@@ -382,6 +415,7 @@ quenchBtn.addEventListener('click', () => {
   }
   clearTimeout(quenchTimer);
   disarmQuench();
+  epoch++;
   loaded.length = 0;
   outputs.length = 0;
   releaseAll();
@@ -432,8 +466,7 @@ const purify = (svg) => {
       const name = attr.name.toLowerCase();
       const value = (attr.value || '').trim().toLowerCase();
       if (name.startsWith('on')) node.removeAttribute(attr.name);
-      if ((name === 'href' || name === 'xlink:href') &&
-          (value.startsWith('javascript:') || value.startsWith('data:text') || value.startsWith('//') || /^https?:/.test(value))) {
+      if ((name === 'href' || name === 'xlink:href') && !value.startsWith('#') && !value.startsWith('data:image/')) {
         node.removeAttribute(attr.name);
       }
     });
@@ -482,15 +515,10 @@ const smallLuma = (source, w, h) => {
   ctx.drawImage(source, 0, 0, tw, th);
   const { data } = ctx.getImageData(0, 0, tw, th);
   const luma = new Float64Array(tw * th);
-  let shifted = 0;
   for (let i = 0; i < luma.length; i++) {
-    const r = data[i * 4];
-    const g = data[i * 4 + 1];
-    const b = data[i * 4 + 2];
-    luma[i] = 0.299 * r + 0.587 * g + 0.114 * b;
-    if (Math.max(r, g, b) - Math.min(r, g, b) > SHIFT_LEVEL) shifted++;
+    luma[i] = 0.299 * data[i * 4] + 0.587 * data[i * 4 + 1] + 0.114 * data[i * 4 + 2];
   }
-  return { luma, w: tw, h: th, shifted };
+  return { luma, pixels: data, w: tw, h: th };
 };
 
 const trialScore = (a, b, w, h) => {
@@ -540,9 +568,15 @@ const holdTrial = async (master, webp) => {
   const proof = smallLuma(master, master.width, master.height);
   const twin = smallLuma(bitmap, bitmap.width, bitmap.height);
   bitmap.close();
-  if (proof.w !== twin.w || proof.h !== twin.h) return null;
+  if (proof.w !== twin.w || proof.h !== twin.h || proof.w < 8 || proof.h < 8) return null;
   const score = trialScore(proof.luma, twin.luma, proof.w, proof.h);
-  const shiftedPct = Math.round((twin.shifted / twin.luma.length) * 1000) / 10;
+  const was = proof.pixels;
+  const now = twin.pixels;
+  let shifted = 0;
+  for (let at = 0; at < was.length; at += 4) {
+    if (Math.max(Math.abs(was[at] - now[at]), Math.abs(was[at + 1] - now[at + 1]), Math.abs(was[at + 2] - now[at + 2])) > SHIFT_LEVEL) shifted++;
+  }
+  const shiftedPct = Math.round((shifted / proof.luma.length) * 1000) / 10;
   return { score, shiftedPct };
 };
 
@@ -607,18 +641,21 @@ const emberPalette = (data) => {
 const emberLzw = (indices, minCodeSize) => {
   const clear = 1 << minCodeSize;
   const stop = clear + 1;
-  const out = [];
-  let block = [];
+  const parts = [];
+  let block = new Uint8Array(256);
+  let used = 0;
   let dict = new Map();
   let size = minCodeSize + 1;
   let next = stop + 1;
   let buf = 0;
   let bits = 0;
   const write = (byte) => {
-    block.push(byte);
-    if (block.length === 255) {
-      out.push(block.length, ...block);
-      block = [];
+    block[++used] = byte;
+    if (used === 255) {
+      block[0] = 255;
+      parts.push(block);
+      block = new Uint8Array(256);
+      used = 0;
     }
   };
   const emit = (code) => {
@@ -655,14 +692,26 @@ const emberLzw = (indices, minCodeSize) => {
   emit(run);
   emit(stop);
   if (bits) write(buf & 255);
-  if (block.length) out.push(block.length, ...block);
-  out.push(0);
-  return new Uint8Array(out);
+  if (used) {
+    block[0] = used;
+    parts.push(block.subarray(0, used + 1));
+  }
+  parts.push(new Uint8Array(1));
+  return parts;
 };
 
 const forgeEmber = async (frames, width, height) => {
-  const out = [];
-  const byte = (v) => out.push(v & 255);
+  const parts = [];
+  let block = new Uint8Array(65536);
+  let used = 0;
+  const byte = (v) => {
+    if (used === block.length) {
+      parts.push(block);
+      block = new Uint8Array(65536);
+      used = 0;
+    }
+    block[used++] = v & 255;
+  };
   const word = (v) => {
     byte(v);
     byte(v >> 8);
@@ -673,9 +722,12 @@ const forgeEmber = async (frames, width, height) => {
   byte(0x70);
   byte(0);
   byte(0);
-  out.push(0x21, 0xFF, 0x0B);
+  byte(0x21);
+  byte(0xFF);
+  byte(0x0B);
   for (const c of 'NETSCAPE2.0') byte(c.charCodeAt(0));
-  out.push(3, 1);
+  byte(3);
+  byte(1);
   word(0);
   byte(0);
   const sheet = document.createElement('canvas');
@@ -703,16 +755,19 @@ const forgeEmber = async (frames, width, height) => {
     const seats = clearSeen ? clearSeat + 1 : palette.length;
     const tableBits = Math.max(2, Math.ceil(Math.log2(Math.max(seats, 2))));
     const delayCs = Math.max(1, Math.round(frame.delay / 10));
-    out.push(0x21, 0xF9, 0x04, clearSeen ? 0x09 : 0x04);
+    byte(0x21);
+    byte(0xF9);
+    byte(0x04);
+    byte(clearSeen ? 0x09 : 0x04);
     word(delayCs);
     byte(clearSeat);
     byte(0);
-    out.push(0x2C);
+    byte(0x2C);
     word(0);
     word(0);
     word(width);
     word(height);
-    byte(0x80 | tableBits - 1);
+    byte(0x80 | (tableBits - 1));
     for (const p of palette) {
       byte(p[0]);
       byte(p[1]);
@@ -724,11 +779,13 @@ const forgeEmber = async (frames, width, height) => {
       byte(0);
     }
     byte(tableBits);
-    const packed = emberLzw(indices, tableBits);
-    for (let at = 0; at < packed.length; at++) byte(packed[at]);
+    for (const part of emberLzw(indices, tableBits)) {
+      for (let at = 0; at < part.length; at++) byte(part[at]);
+    }
   }
   byte(0x3B);
-  return new Blob([new Uint8Array(out)], { type: 'image/gif' });
+  if (used) parts.push(block.subarray(0, used));
+  return new Blob(parts, { type: 'image/gif' });
 };
 
 const PNG_SIG = [137, 80, 78, 71, 13, 10, 26, 10];
@@ -811,13 +868,23 @@ const forgePulse = async (frames, width, height) => {
   return new Blob(parts, { type: 'image/apng' });
 };
 
-const awaitTick = () => new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+const awaitTick = () => new Promise((resolve) => {
+  let settled = false;
+  const settle = () => {
+    if (settled) return;
+    settled = true;
+    resolve();
+  };
+  requestAnimationFrame(() => setTimeout(settle, 0));
+  setTimeout(settle, 50);
+});
 
 const bottleMotion = async (svgMarkup, width, height, loopMs) => {
   const holder = el('div');
   holder.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:.001;pointer-events:none';
   const stage = el('img');
-  stage.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgMarkup);
+  const stageUrl = URL.createObjectURL(new Blob([svgMarkup], { type: 'image/svg+xml' }));
+  stage.src = stageUrl;
   stage.width = width;
   stage.height = height;
   holder.append(stage);
@@ -831,7 +898,12 @@ const bottleMotion = async (svgMarkup, width, height, loopMs) => {
   try {
     await stage.decode();
     const step = loopMs / FRAME_COUNT;
+    const start = performance.now();
     for (let i = 0; i < FRAME_COUNT; i++) {
+      const due = start + i * step;
+      const wait = due - performance.now();
+      if (wait > 0) await new Promise((pause) => setTimeout(pause, wait));
+      await awaitTick();
       const canvas = document.createElement('canvas');
       canvas.width = width;
       canvas.height = height;
@@ -841,17 +913,18 @@ const bottleMotion = async (svgMarkup, width, height, loopMs) => {
       witnessCtx.drawImage(stage, 0, 0, WITNESS_SIDE, WITNESS_SIDE);
       marks.add(witnessCtx.getImageData(0, 0, WITNESS_SIDE, WITNESS_SIDE).data.join(','));
       frames.push({ shot, delay: step });
-      await new Promise((pause) => setTimeout(pause, step));
-      await awaitTick();
     }
   } finally {
     holder.remove();
+    URL.revokeObjectURL(stageUrl);
   }
   if (marks.size < 2) return null;
   return frames;
 };
 
 const forge = async (file) => {
+  const era = epoch;
+  const scale = temper;
   const text = await file.text();
   const doc = new DOMParser().parseFromString(text, 'image/svg+xml');
   const svg = doc.documentElement;
@@ -860,12 +933,12 @@ const forge = async (file) => {
   }
   const notes = diagnose(text, svg);
   const natural = naturalSize(svg);
-  if (natural.lost) notes.unshift(['It declared no size, so it was drawn on a 1024 square.', 'warn']);
+  if (natural.lost) notes.unshift(['No pixel size could be read, so it was drawn on a 1024 square.', 'warn']);
 
   purify(svg);
 
-  let width = Math.round(natural.width * temper.mult);
-  let height = Math.round(natural.height * temper.mult);
+  let width = Math.round(natural.width * scale.mult);
+  let height = Math.round(natural.height * scale.mult);
   const shrink = Math.min(1, MAX_EDGE / Math.max(width, height), Math.sqrt(MAX_AREA / (width * height)));
   if (shrink < 1) {
     width = Math.max(1, Math.floor(width * shrink));
@@ -906,7 +979,9 @@ const forge = async (file) => {
     const result = await holdTrial(canvas, webp).catch(() => null);
     if (result) {
       const lighter = Math.round((1 - webp.size / png.size) * 100);
-      if (result.score >= TRIAL_PASS) {
+      if (lighter <= 0) {
+        verdict = ['The Anvil is the certain grab. The Feather is no lighter.', ''];
+      } else if (result.score >= TRIAL_PASS) {
         verdict = ['The Feather is the certain grab — ' + lighter + '% lighter, indistinguishable to the eye.', ''];
       } else {
         verdict = ['The Anvil is the certain grab. The Feather drifted — ' + lighter + '% lighter, but ' + result.shiftedPct + '% of its pixels shifted.', 'warn'];
@@ -951,8 +1026,9 @@ const forge = async (file) => {
     if (ember) bottles.push('the Ember (animated GIF)');
     notes.unshift(['The motion rides in ' + bottles.join(' and ') + '. The Anvil and the Feather are stills of the first frame.', '']);
   }
-  outputs.push({ stem: stem(file.name), png, webp: featherReal ? webp : null, apng: pulse, gif: ember });
-  bench.append(buildRow(file.name, width, height, png, featherReal ? webp : null, pulse, ember, notes, natural.lost, verdict));
+  if (era !== epoch) return;
+  outputs.push({ stem: stem(file.name), mult: scale.mult, word: scale.word, png, webp: featherReal ? webp : null, apng: pulse, gif: ember });
+  bench.append(buildRow(file.name, width, height, png, featherReal ? webp : null, pulse, ember, notes, natural.lost, verdict, scale));
 };
 
 const outButton = (lead, label, bytes) => {
@@ -963,7 +1039,7 @@ const outButton = (lead, label, bytes) => {
   return btn;
 };
 
-const buildRow = (name, width, height, png, webp, pulse, ember, notes, lost, verdict) => {
+const buildRow = (name, width, height, png, webp, pulse, ember, notes, lost, verdict, scale) => {
   const card = el('div', 'card');
   const thumbUrl = URL.createObjectURL(png);
   liveUrls.push(thumbUrl);
@@ -973,13 +1049,13 @@ const buildRow = (name, width, height, png, webp, pulse, ember, notes, lost, ver
 
   const info = el('div', 'info');
   info.append(el('div', 'fname', name));
-  const drawn = lost ? 'size undeclared' : Math.round(width / temper.mult) + '\u00d7' + Math.round(height / temper.mult) + ' drawn';
-  info.append(el('div', 'fmeta', drawn + ' \u00b7 forged at ' + width + '\u00d7' + height + ' \u00b7 ' + temper.word));
+  const drawn = lost ? 'size unread' : Math.round(width / scale.mult) + '\u00d7' + Math.round(height / scale.mult) + ' drawn';
+  info.append(el('div', 'fmeta', drawn + ' \u00b7 forged at ' + width + '\u00d7' + height + ' \u00b7 ' + scale.word));
   if (!webp) info.append(el('div', 'note bad', 'This browser refuses WebP forging — the Anvil travels alone.'));
   notes.forEach(([words, tone]) => info.append(el('div', 'note ' + tone, words)));
   if (verdict) info.append(el('div', 'note ' + verdict[1], verdict[0]));
 
-  const stamp = '@' + temper.mult + 'x';
+  const stamp = '@' + scale.mult + 'x';
   const outputsCol = el('div', 'outputs');
   const anvil = outButton('Anvil', 'PNG', png.size);
   anvil.addEventListener('click', () => save(png, stem(name) + stamp + '.png', KIND_PNG));
@@ -1010,15 +1086,16 @@ saveAllBtn.addEventListener('click', async () => {
   try {
     const taken = new Set();
     const entries = [];
-    const stamp = '@' + temper.mult + 'x';
     for (const item of outputs) {
+      const stamp = '@' + item.mult + 'x';
       if (item.png) entries.push({ name: uniqueName(item.stem + stamp, 'png', taken), blob: item.png });
       if (item.webp) entries.push({ name: uniqueName(item.stem + stamp, 'webp', taken), blob: item.webp });
       if (item.apng) entries.push({ name: uniqueName(item.stem + stamp + '-pulse', 'png', taken), blob: item.apng });
       if (item.gif) entries.push({ name: uniqueName(item.stem + stamp + '-ember', 'gif', taken), blob: item.gif });
     }
     const bundle = await forgeZip(entries);
-    await save(bundle, 'svg-tempering-' + temper.word.toLowerCase() + '.zip', KIND_ZIP);
+    const word = outputs.length ? outputs[0].word : temper.word;
+    await save(bundle, 'svg-tempering-' + word.toLowerCase() + '.zip', KIND_ZIP);
   } finally {
     saveAllBtn.disabled = false;
   }
