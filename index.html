@@ -39,8 +39,8 @@ h1 span{color:var(--teal)}
 h1 .mag{color:var(--magenta)}
 .tri{display:inline-block;width:.38em;height:.46em;background:var(--magenta);clip-path:polygon(100% 0,100% 100%,0 50%);margin:0 .14em;transform:translateY(.015em)}
 .tagline{order:2;margin-top:0;margin-bottom:24px;display:flex;flex-direction:column;align-items:center;text-align:center;max-width:720px;font-family:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;font-size:16.5px;font-weight:500;letter-spacing:.012em;line-height:1.66;color:color-mix(in srgb,var(--ink) 70%,var(--dim));border:1px solid var(--magenta);border-radius:12px;padding:16px 30px}
-.tagline .mag{color:var(--magenta)}
-.tagline .teal{color:var(--teal)}
+.tagline .mag{color:var(--magenta);font-weight:700}
+.tagline .teal{color:var(--teal);font-weight:700}
 .motif{display:block;order:-1;margin:0 auto 18px;width:min(360px,74vw);height:auto}
 .controls{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;align-items:center;margin-bottom:8px}
 button{font:inherit;cursor:pointer;border:none;border-radius:999px;transition:transform .06s ease,background .15s ease,color .15s ease,border-color .15s ease}
@@ -94,7 +94,7 @@ input[type=file]{display:none}
 <body>
 <header>
 <h1><span class="mag">SVG</span> <span>Temper<i class="tri"></i>ing</span></h1>
-<p class="tagline"><span><span class="mag">SVG</span> is an image written as code — text, not pixels.</span><span><span class="teal">Tempering</span> changes exactly that.</span><span>Melded into an arsenal of PNG, WebP, APNG and GIF.</span></p>
+<p class="tagline"><span><span class="mag">SVG</span> is an image written in code — text, not pixels.</span><span><span class="teal">Tempering</span> changes exactly that.</span><span>Forged into an arsenal of PNG, WebP, APNG and GIF.</span></p>
 <a class="stable" href="https://fussycat.app/" target="_blank" rel="noopener noreferrer"><img src="temper-fussycat-app.svg" alt="fussycat.app"></a>
 </header>
 <img class="motif" src="temper-logo.webp" alt="SVG Tempering logo: a glowing sword resting across an anvil, its blade edged in pink light, the letters SVG glowing teal on the anvil face, sparks rising in a dark rock-walled forge." width="1376" height="768">
@@ -110,7 +110,7 @@ input[type=file]{display:none}
 <p class="empty" id="empty">Nothing on the bench yet. The forge is ready.</p>
 <footer>
 <div>Zero telemetry<svg class="heart" viewBox="0 0 24 24"><path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z"/></svg>Private on-device SVG tempering — nothing uploaded</div>
-<div>Made with Proton's Clever Cat (Lumo AI) by <b class="credit">cknightshift v1.30</b></div>
+<div>Made with Proton's Clever Cat (Lumo AI) by <b class="credit">cknightshift v1.31</b></div>
 </footer>
 <input type="file" id="pick" accept=".svg,image/svg+xml" multiple>
 <script type="module">
@@ -193,8 +193,13 @@ const save = async (blob, name, kinds) => {
     try {
       const handle = await window.showSaveFilePicker({ suggestedName: name, types: kinds });
       const stream = await handle.createWritable();
-      await stream.write(blob);
-      await stream.close();
+      try {
+        await stream.write(blob);
+        await stream.close();
+      } catch (err) {
+        await stream.abort().catch(() => {});
+        throw err;
+      }
       return;
     } catch (err) {
       if (err && err.name === 'AbortError') return;
